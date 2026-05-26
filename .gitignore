@@ -1,0 +1,12 @@
+node_modules/
+.env
+database.sqlite
+*.log
+audios/*.wav
+transcripts/*.txt
+summaries/*.json
+videos/*
+!videos/.gitkeep
+!audios/.gitkeep
+!transcripts/.gitkeep
+!summaries/.gitkeep

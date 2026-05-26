@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= video ? video.filename : 'Video nao encontrado' %> | Training Video Analyzer</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <main class="shell detail-shell">
+      <header class="topbar">
+        <div>
+          <a class="back-link" href="/">Voltar</a>
+          <h1><%= video ? video.filename : 'Video nao encontrado' %></h1>
+        </div>
+        <% if (video) { %>
+          <button class="button primary" id="processButton" data-id="<%= video.id %>">Processar video</button>
+        <% } %>
+      </header>
+
+      <% if (error) { %>
+        <section class="empty"><h2><%= error %></h2></section>
+      <% } else { %>
+        <section class="detail-grid" id="detail" data-id="<%= video.id %>">
+          <aside class="side-panel">
+            <span class="status <%= video.status.replaceAll(' ', '-') %>" id="status"><%= video.status %></span>
+            <div class="step-list">
+              <div class="step <%= video.audio_path ? 'complete' : '' %>" id="audioStep">
+                <strong>Audio</strong>
+                <span><%= video.audio_path ? 'pronto' : 'pendente' %></span>
+              </div>
+              <div class="step <%= video.transcript_path ? 'complete' : '' %>" id="transcriptStep">
+                <strong>Transcricao</strong>
+                <span><%= video.transcript_path ? 'pronta' : 'pendente' %></span>
+              </div>
+              <div class="step <%= video.summary_path ? 'complete' : '' %>" id="summaryStep">
+                <strong>Analise</strong>
+                <span><%= video.summary_path ? 'pronta' : 'pendente' %></span>
+              </div>
+            </div>
+            <dl>
+              <dt>Arquivo</dt>
+              <dd><%= video.filename %></dd>
+              <dt>Duracao</dt>
+              <dd id="duration"><%= video.duration || 'Nao identificada' %></dd>
+              <dt>Caminho</dt>
+              <dd><%= video.filepath %></dd>
+              <dt>Categoria</dt>
+              <dd id="category"><%= video.category || 'Pendente' %></dd>
+            </dl>
+            <% if (video.error_message) { %>
+              <div class="error-box" id="errorBox"><%= video.error_message %></div>
+            <% } else { %>
+              <div class="error-box hidden" id="errorBox"></div>
+            <% } %>
+          </aside>
+
+          <section class="content-panel">
+            <section class="summary-grid">
+              <article class="metric-card">
+                <span>Resumo curto</span>
+                <p id="shortSummary"><%= video.short_summary || 'Ainda nao gerado.' %></p>
+              </article>
+              <article class="metric-card">
+                <span>Categoria sugerida</span>
+                <p id="categoryCard"><%= video.category || 'Pendente' %></p>
+              </article>
+            </section>
+
+            <section>
+              <h2>Resumo detalhado</h2>
+              <p id="detailedSummary"><%= video.detailed_summary || 'Ainda nao gerado.' %></p>
+            </section>
+
+            <section>
+              <h2>Topicos principais</h2>
+              <div class="tag-list" id="topics">
+                <% (video.topics || []).forEach((topic) => { %>
+                  <span class="pill"><%= topic %></span>
+                <% }) %>
+              </div>
+            </section>
+
+            <section>
+              <h2>Palavras-chave</h2>
+              <div class="tag-list" id="keywords">
+                <% (video.keywords || []).forEach((keyword) => { %>
+                  <span class="pill accent"><%= keyword %></span>
+                <% }) %>
+              </div>
+            </section>
+
+            <section>
+              <h2>Perguntas e respostas</h2>
+              <div class="qa-list" id="qa">
+                <% (video.qa || []).forEach((item) => { %>
+                  <article>
+                    <h3><%= item.question %></h3>
+                    <p><%= item.answer %></p>
+                  </article>
+                <% }) %>
+              </div>
+            </section>
+
+            <section class="chat-section">
+              <h2>Chat sobre o treinamento</h2>
+              <div class="chat-box" id="chatMessages">
+                <div class="chat-message assistant">
+                  Pergunte algo sobre este treinamento. Vou responder usando a transcricao e os resumos disponiveis.
+                </div>
+              </div>
+              <form class="chat-form" id="chatForm">
+                <input id="chatInput" type="text" placeholder="Ex: Quais foram os principais passos ensinados?" autocomplete="off">
+                <button class="button primary" type="submit">Perguntar</button>
+              </form>
+            </section>
+
+            <section>
+              <h2>Transcricao completa</h2>
+              <pre class="transcript" id="transcript"><%= transcript || 'Ainda nao transcrito.' %></pre>
+            </section>
+          </section>
+        </section>
+      <% } %>
+    </main>
+
+    <% if (video) { %>
+      <script>
+        const processButton = document.querySelector('#processButton');
+        const detail = document.querySelector('#detail');
+        const chatForm = document.querySelector('#chatForm');
+        const chatInput = document.querySelector('#chatInput');
+        const chatMessages = document.querySelector('#chatMessages');
+
+        processButton.addEventListener('click', async () => {
+          await fetch(`/api/videos/${processButton.dataset.id}/process`, { method: 'POST' });
+          await refreshDetail();
+        });
+
+        chatForm.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const question = chatInput.value.trim();
+          if (!question) return;
+
+          appendMessage('user', question);
+          chatInput.value = '';
+          const loading = appendMessage('assistant', 'Pensando com base no treinamento...');
+
+          try {
+            const response = await fetch(`/api/videos/${detail.dataset.id}/chat`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ question })
+            });
+            const payload = await response.json();
+            loading.textContent = response.ok ? payload.answer : payload.error;
+          } catch (error) {
+            loading.textContent = 'Nao consegui consultar o Ollama agora.';
+          }
+        });
+
+        setInterval(refreshDetail, 4000);
+
+        async function refreshDetail() {
+          const response = await fetch(`/api/videos/${detail.dataset.id}`);
+          if (!response.ok) return;
+          const video = await response.json();
+          document.querySelector('#status').textContent = video.status;
+          document.querySelector('#status').className = `status ${String(video.status).replaceAll(' ', '-')}`;
+          document.querySelector('#duration').textContent = video.duration || 'Nao identificada';
+          document.querySelector('#category').textContent = video.category || 'Pendente';
+          document.querySelector('#categoryCard').textContent = video.category || 'Pendente';
+          document.querySelector('#shortSummary').textContent = video.short_summary || 'Ainda nao gerado.';
+          document.querySelector('#detailedSummary').textContent = video.detailed_summary || 'Ainda nao gerado.';
+          document.querySelector('#transcript').textContent = video.transcript || 'Ainda nao transcrito.';
+          updateStep('#audioStep', Boolean(video.audio_path), 'Audio');
+          updateStep('#transcriptStep', Boolean(video.transcript_path), 'Transcricao');
+          updateStep('#summaryStep', Boolean(video.summary_path), 'Analise');
+          const errorBox = document.querySelector('#errorBox');
+          errorBox.textContent = video.error_message || '';
+          errorBox.classList.toggle('hidden', !video.error_message);
+          renderTags('#topics', video.topics || [], '');
+          renderTags('#keywords', video.keywords || [], 'accent');
+          document.querySelector('#qa').innerHTML = (video.qa || []).map((item) => `
+            <article>
+              <h3>${escapeHtml(item.question || '')}</h3>
+              <p>${escapeHtml(item.answer || '')}</p>
+            </article>
+          `).join('');
+        }
+
+        function renderTags(selector, values, className) {
+          document.querySelector(selector).innerHTML = values
+            .map((value) => `<span class="pill ${className}">${escapeHtml(value)}</span>`)
+            .join('');
+        }
+
+        function updateStep(selector, complete, label) {
+          const step = document.querySelector(selector);
+          step.classList.toggle('complete', complete);
+          step.querySelector('strong').textContent = label;
+          step.querySelector('span').textContent = complete ? 'pronto' : 'pendente';
+        }
+
+        function appendMessage(role, text) {
+          const message = document.createElement('div');
+          message.className = `chat-message ${role}`;
+          message.textContent = text;
+          chatMessages.appendChild(message);
+          chatMessages.scrollTop = chatMessages.scrollHeight;
+          return message;
+        }
+
+        function escapeHtml(value) {
+          return String(value).replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+          })[char]);
+        }
+      </script>
+    <% } %>
+  </body>
+</html>

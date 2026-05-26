@@ -1,0 +1,28 @@
+{
+  "name": "training-video-analyzer",
+  "version": "1.0.0",
+  "description": "Aplicacao local para analisar videos de treinamentos com Whisper, Ollama e SQLite.",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js"
+  },
+  "keywords": [
+    "training",
+    "video",
+    "whisper",
+    "ollama",
+    "sqlite"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "ejs": "^3.1.10",
+    "express": "^4.21.2",
+    "sqlite3": "^5.1.7"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
